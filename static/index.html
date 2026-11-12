@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASR Compare</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">ASR Compare <span class="pill">Runs only on this computer</span></div>
+  <nav>
+    <span id="gold-pill" class="pill gold" title="Number of gold transcripts" hidden></span>
+    <button id="btn-rescan" title="Look again for new audio and transcript files">Rescan files</button>
+    <button id="btn-next" class="primary" title="Transcribe the next recordings with all three models at once">Transcribe next 100</button>
+    <button id="btn-run" title="Run chosen models on chosen recordings">Run models</button>
+    <button id="btn-results" class="primary" title="Compare sources across all recordings">Results and comparisons</button>
+    <button id="btn-help" title="How this works">?</button>
+  </nav>
+</header>
+
+<div id="version-warning" class="versionwarn" hidden></div>
+
+<div id="jobbar" hidden>
+  <div class="jobtext"><span id="job-msg"></span> <button id="job-cancel" class="small">Stop</button></div>
+  <div class="bar"><div id="job-fill"></div></div>
+  <pre id="job-log"></pre>
+</div>
+
+<div class="layout">
+  <aside class="side">
+    <input id="q" type="search" placeholder="Search recordings">
+    <select id="f-has"><option value="">All recordings</option><option value="compared">Compared (a model has transcribed it)</option><option value="notcompared">Not compared yet</option><option value="gold">Has a gold transcript</option><option value="nogold">No gold transcript yet</option><option value="allmodels">All models run</option><option value="somemissing">Some model not run yet</option></select>
+    <select id="sort">
+      <option value="diff">Sort: most disagreement first</option>
+      <option value="easy">Sort: least disagreement first</option>
+      <option value="name">Sort: name</option>
+    </select>
+    <div id="count" class="muted"></div>
+    <ul id="list" class="cliplist"></ul>
+  </aside>
+
+  <main id="main" class="main">
+    <section id="empty" class="card">
+      <h2>Welcome</h2>
+      <p id="empty-text"></p>
+    </section>
+
+    <section id="clipview" hidden>
+      <div class="clip-head">
+        <div>
+          <h2 id="clip-title"></h2>
+          <div id="clip-sources" class="chips"></div>
+        </div>
+        <div class="clip-actions">
+          <button id="btn-check-clip" class="primary" title="Run the installed models on this recording only">Check this clip again</button>
+          <button id="prev" class="small">&larr; Previous</button>
+          <button id="next" class="small">Next &rarr;</button>
+        </div>
+      </div>
+
+      <div class="player card">
+        <audio id="audio" controls preload="auto"></audio>
+        <div class="player-tools">
+          <button id="back3" class="small">&larr; 3 s</button>
+          <button id="fwd3" class="small">3 s &rarr;</button>
+          <span class="muted">Speed</span>
+          <button class="small speed" data-s="0.75">0.75&times;</button>
+          <button class="small speed on" data-s="1">1&times;</button>
+          <button class="small speed" data-s="1.25">1.25&times;</button>
+          <button class="small speed" data-s="1.5">1.5&times;</button>
+          <span class="syncbox" title="If the highlighted word runs ahead of the audio, press +. If it lags behind, press -.">
+            <span class="muted">Highlight timing</span>
+            <button id="sync-minus" class="small">-</button><b id="sync-val">0.0 s</b><button id="sync-plus" class="small">+</button>
+          </span>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab on" data-tab="transcripts">Transcripts</button>
+        <button class="tab" data-tab="diffs">Disagreements</button>
+        <button class="tab" data-tab="compare">Compare</button>
+      </div>
+
+      <div id="tab-transcripts" class="tabpane">
+        <div class="card">
+          <div class="reviewbar">
+            <b>Show:</b><span id="show-chips" class="chips"></span>
+          </div>
+          <div class="reviewbar">
+            <label><input type="checkbox" id="opt-colour" checked> Colour the words by how many sources agree</label>
+            <label><input type="checkbox" id="opt-scroll" checked> Scroll along while playing</label><span id="scroll-note" class="muted"></span>
+            <span class="sp"></span>
+            <button id="prev-flag" class="small">&uarr; Previous word to check</button>
+            <button id="next-flag" class="small primary">Next word to check &darr;</button>
+            <select id="flag-mode" title="Which words 'next' stops at"><option value="amberred">amber and red</option><option value="red">red only</option></select>
+          </div>
+          <div class="legend">
+            <span class="w g">green: sources agree</span><span class="w a">amber: some disagree</span><span class="w r">red: listen to this</span>
+            <span id="statline" class="muted"></span>
+          </div>
+          <div class="muted">Hover over a word to see what every source heard. Click a word to play it. Keys: N next word to check, P previous, Space play or pause.</div>
+          <details class="settings">
+            <summary>Weights and colours</summary>
+            <p class="muted">Each source votes on every word. A source with weight 0 does not vote. The gold transcript never votes.</p>
+            <div id="weights" class="weights"></div>
+            <div class="presets">
+              <button id="p-equal" class="small">Equal weights</button>
+              <button id="p-human" class="small" title="The original transcript counts for 80% of the vote and all models together for 20%">Original counts 80%</button>
+              <button id="p-models" class="small">Models only</button>
+              <span class="sp"></span>
+              <label>Green from <input id="thr-g" type="number" min="0" max="1" step="0.05" value="0.85"></label>
+              <label>Amber from <input id="thr-a" type="number" min="0" max="1" step="0.05" value="0.55"></label>
+            </div>
+          </details>
+        </div>
+        <div id="model-banner"></div>
+        <div id="warnings"></div>
+        <div id="boxes" class="boxes"></div>
+      </div>
+
+      <div id="tab-diffs" class="tabpane" hidden>
+        <div class="card">
+          <div class="reviewbar">
+            <select id="diff-mode"><option value="amberred">Amber and red</option><option value="red">Red only</option><option value="all">All words</option></select>
+            <span id="diff-count" class="muted"></span>
+          </div>
+          <div class="tablewrap"><table id="diff-table" class="grid"></table></div>
+        </div>
+      </div>
+
+      <div id="tab-compare" class="tabpane" hidden>
+        <div class="card">
+          <h3>What to compare</h3>
+          <div class="cmp-controls">
+            <label>Comparison
+              <select id="cmp-preset">
+                <option value="silver_gold">Original (silver) against gold</option>
+                <option value="model_gold">A model against gold</option>
+                <option value="model_silver">A model against the original (silver)</option>
+                <option value="model_model">One model against another</option>
+                <option value="custom">Anything against anything</option>
+              </select>
+            </label>
+            <label>Reference (A) <select id="cmp-a"></select></label>
+            <button id="cmp-swap" class="small" title="Swap A and B">&harr;</button>
+            <label>Compared with it (B) <select id="cmp-b"></select></label>
+          </div>
+          <p id="cmp-note" class="muted"></p>
+          <div id="cmp-run"></div>
+          <div id="cmp-stats" class="cards"></div>
+          <div id="cmp-view" class="paper"></div>
+        </div>
+        <div class="card">
+          <h3>Every source scored against A</h3>
+          <p class="muted">Click a row to compare A with that source above. Word error rate: the share of A's words that are wrong. Lower is better.</p>
+          <div id="reftable" class="tablewrap"></div>
+        </div>
+        <div class="card">
+          <h3>Word error rate between every pair of sources</h3>
+          <p class="muted">Row = reference, column = compared with it.</p>
+          <div id="matrix" class="tablewrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="results" hidden>
+      <div class="card">
+        <div class="reviewbar">
+          <h2>Results and comparisons for all recordings</h2>
+          <span class="sp"></span>
+          <button id="res-back">Back to recordings</button>
+        </div>
+        <div class="cmp-controls">
+          <label>What to compare
+            <select id="res-preset">
+              <option value="standard">The four standard tables</option>
+              <option value="errors">Error analysis: types, shared errors, conditions</option>
+              <option value="silver_gold">Original (silver) against gold</option>
+              <option value="models_silver">All models against the original (silver)</option>
+              <option value="models_gold">All models against gold</option>
+              <option value="consensus_gold">The consensus of the models against gold</option>
+              <option value="model_model">One model against another</option>
+              <option value="custom">Anything against anything</option>
+            </select>
+          </label>
+          <label id="res-a-wrap">Reference (A) <select id="res-a"></select></label>
+          <label id="res-b-wrap">Compared with it (B) <select id="res-b"></select></label>
+          <button id="res-go" class="primary">Calculate</button>
+          <button id="res-recalc" title="Tables update automatically when this page is opened; this forces an update now">Update tables now</button>
+        </div>
+        <p id="res-note" class="muted"></p>
+      </div>
+      <div id="res-out"></div>
+    </section>
+  </main>
+</div>
+
+<div id="tip" class="tip" hidden></div>
+
+<dialog id="next-dialog">
+  <h3>Transcribe the next recordings with all three models</h3>
+  <div id="next-body"></div>
+  <div class="btnrow"><button id="next-close">Close</button></div>
+</dialog>
+
+<dialog id="run-dialog">
+  <h3>Run the speech models</h3>
+  <p class="muted">Each model is downloaded the first time it is used. Whisper large-v3, Qwen3-ASR and Granite are slow on a normal computer without a graphics card; for many recordings, use <code>run_models.py</code> on Google Colab or a server instead.</p>
+  <div id="run-models"></div>
+  <label><input type="radio" name="scope" value="one" checked> Only the recording that is open</label>
+  <label><input type="radio" name="scope" value="all"> All recordings (skips ones that are already done)</label>
+  <label><input type="checkbox" id="run-redo"> Run again even if a result already exists</label>
+  <p class="muted">A model is downloaded once and kept on this computer, so it is not downloaded again for another recording. After a run it also stays loaded in memory for the next recording; the button below frees that memory.</p>
+  <div class="btnrow"><button id="run-go" class="primary">Start</button><button id="run-release" class="small">Free memory</button><button id="run-close">Close</button></div>
+</dialog>
+
+<dialog id="help-dialog" class="guide">
+  <h3>How to use ASR Compare, from start to finish</h3>
+  <details open><summary>1. What goes where</summary>
+    <p><code>data/audio</code> the recordings. <code>data/transcripts</code> the original (silver) transcripts, with the same file names. <code>gold_transcripts</code> the corrected (gold) transcripts, also with the same file names (the tool only reads this folder). Press <b>Rescan files</b> after adding files.</p>
+  </details>
+  <details open><summary>2. Get the models' transcripts</summary>
+    <ul>
+      <li><b>One recording:</b> open it and press <b>Check this clip again</b> (top right of the recording). It runs the installed models on that recording only. The yellow banner has a button for each model that has not run yet, and Install buttons for models that are not installed.</li>
+      <li><b>The next 100:</b> press <b>Transcribe next 100</b> in the header. It takes the next 100 recordings that no model has transcribed yet (never one that was transcribed before, or that is waiting for results from Colab) and runs them here, or through Google Colab (steps below).</li>
+      <li><b>Many at once, overnight:</b> <code>python run_models.py</code> (see the README).</li>
+    </ul>
+    <p class="muted">A model is downloaded once, the first time it is used, and reused after that.</p>
+  </details>
+  <details open><summary>3. Read one recording (Transcripts tab)</summary>
+    <ul>
+      <li>One box per source, with the model's name on top: the original (silver), each model, and the gold transcript when there is one. Boxes can be ticked or unticked to show or hide sources.</li>
+      <li>Words are coloured by how many sources agree: <span class="w g">green</span> most agree, <span class="w a">amber</span> some disagree, <span class="w r">red</span> the sources disagree. The gold transcript never votes.</li>
+      <li><b>Hover</b> over a word to see what every source heard. <b>Click</b> it to play it. <b>N</b> jumps to the next amber or red word, <b>P</b> to the previous, <b>Space</b> plays or pauses.</li>
+      <li>The small <b>vs gold / vs silver</b> labels on each box give that source's error rate at a glance.</li>
+      <li><b>Disagreements</b> tab: only the amber and red words, every source side by side.</li>
+    </ul>
+  </details>
+  <details open><summary>4. Compare (Compare tab, one recording)</summary>
+    <ul>
+      <li>Choose what to compare: <i>original against gold</i> (how reliable is the silver?), <i>a model against gold</i> (the model's real error), <i>a model against the original</i>, <i>one model against another</i>, or <i>anything against anything</i>. A is always the reference.</li>
+      <li>The result shows the <b>word error rate</b> (lower is better), the <b>misheard</b> words, the words <b>skipped</b> by B and the words <b>invented</b> by B, and <b>kappa</b> (agreement beyond chance, 1 is perfect).</li>
+      <li>The table underneath scores <b>every other source against A</b>; click a row to see that comparison. The last table gives every pair at once.</li>
+    </ul>
+  </details>
+  <details open><summary>5. All recordings (Results and comparisons)</summary>
+    <ul>
+      <li>Choose the comparison from the drop-down: the <b>four standard tables</b>, or silver against gold, all models against silver, all models against gold, the consensus against gold, one model against another, or anything against anything. Press <b>Calculate</b>.</li>
+      <li>Each row shows the number of recordings, the word error rate with a 95% confidence interval, and the misheard, skipped and invented words. The best result is highlighted. Everything can be downloaded as CSV.</li>
+    </ul>
+  </details>
+  <details open><summary>6. A sensible order of work</summary>
+    <ol>
+      <li>Run all the models on about 10 recordings and look at a few of them to see where the models differ.</li>
+      <li>As recordings are corrected (gold), <b>Results and comparisons, all models against gold</b> shows which model is best, and <b>silver against gold</b> shows how reliable the volunteer transcripts are.</li>
+      <li>Keep adding gold transcripts (the counter in the header shows how many there are); the four standard tables update automatically when the Results page is opened.</li>
+    </ol>
+  </details>
+  <details><summary>7. Google Colab, step by step</summary><div id="help-colab"></div></details>
+  <details><summary>Words used</summary>
+    <p><i>Silver</i> = the transcript that came with the audio. <i>Gold</i> = the corrected transcript. <i>WER</i> = word error rate, the share of the reference's words that are wrong (lower is better). <i>Misheard</i> = reference words that appear as a different word. <i>Skipped</i> = reference words the other transcript lacks. <i>Invented</i> = words the other transcript has that the reference lacks. <i>Kappa</i> = agreement beyond chance (1 is perfect). <i>Compared</i> = at least one model has transcribed the recording.</p>
+  </details>
+  <div class="btnrow"><button id="help-close" class="primary">Close</button></div>
+</dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+workspace/
+gold_transcripts/
+data/audio/*
+data/transcripts/*
+!data/audio/.gitkeep
+!data/transcripts/.gitkeep
+config.json
+*.zip
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

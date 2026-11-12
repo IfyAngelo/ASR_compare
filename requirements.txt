@@ -1,0 +1,6 @@
+flask>=3.0
+numpy>=1.26
+av>=12
+python-docx>=1.0
+faster-whisper>=1.0
+onnx-asr[cpu,hub]>=0.9
